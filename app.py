@@ -628,7 +628,6 @@ def generate_pdf_debit_note(row):
     c.setFont("Helvetica-Bold", 11)
     c.drawString(40, y, "Consignment & Audit Details")
     y -= 20
-    c.setFont("Helvetica", 10)
     details = [
         ("Carrier Name:", str(row.get("Carrier", "N/A"))),
         ("Invoice Number:", str(row.get("Invoice_No", "N/A"))),
@@ -692,7 +691,6 @@ def generate_short_pay_voucher_pdf(row):
 
     y = height - 115
     c.setFillColor(colors.black)
-    c.setFont("Helvetica", 10)
     rows = [
         ("Payee / Carrier:", str(row.get("Carrier", "N/A"))),
         ("Invoice Number:", str(row.get("Invoice_No", "N/A"))),
@@ -780,13 +778,54 @@ def match_contract_tariff(df_inv: pd.DataFrame, df_rates: pd.DataFrame) -> pd.Da
     df_rates = df_rates.copy()
     df_rates.columns = [str(c).strip() for c in df_rates.columns]
 
-    carrier_col = next((c for c in df_rates.columns if any(k in c.lower() for k in ["carrier", "vendor", "haulier", "supplier"])), None)
-    base_col = next((c for c in df_rates.columns if any(k in c.lower() for k in ["contract_base", "base_rate", "base", "rate", "price", "kes"])), None)
-    fuel_col = next((c for c in df_rates.columns if "fuel" in c.lower()), None)
-    offload_col = next((c for c in df_rates.columns if any(k in c.lower() for k in ["offload", "handling", "loading"])), None)
-    detention_col = next((c for c in df_rates.columns if any(k in c.lower() for k in ["detention", "demurrage", "waiting"])), None)
-    route_col = next((c for c in df_rates.columns if any(k in c.lower() for k in ["route", "corridor", "lane", "destination"])), None)
-    tonnage_col = next((c for c in df_rates.columns if any(k in c.lower() for k in ["ton", "capacity", "size"])), None)
+    def _pick_col(cols, exact_candidates, substring_candidates, exclude_tokens=()):
+        norm_map = {re.sub(r"[^a-z0-9]+", "_", c.lower()).strip("_"): c for c in cols}
+        for ex in exact_candidates:
+            if ex in norm_map:
+                return norm_map[ex]
+        for sub in substring_candidates:
+            for norm_k, orig_c in norm_map.items():
+                if sub in norm_k and not any(ex_tok in norm_k for ex_tok in exclude_tokens):
+                    return orig_c
+        return None
+
+    carrier_col = _pick_col(
+        df_rates.columns,
+        ["carrier", "carrier_name", "vendor", "haulier", "supplier"],
+        ["carrier", "vendor", "haulier", "supplier"],
+    )
+    base_col = _pick_col(
+        df_rates.columns,
+        ["contract_base_rate", "contract_base", "base_rate", "base_freight", "tariff_rate"],
+        ["contract_base", "base_rate", "base_freight"],
+        exclude_tokens=("per_km", "fuel", "offload", "detention", "vat", "currency"),
+    )
+    fuel_col = _pick_col(
+        df_rates.columns,
+        ["contract_fuel_allowance", "max_fuel", "fuel_allowance", "fuel_surcharge", "fuel_cap"],
+        ["fuel_allowance", "fuel_surcharge", "fuel_cap", "max_fuel", "fuel"],
+        exclude_tokens=("drop", "liters", "burn"),
+    )
+    offload_col = _pick_col(
+        df_rates.columns,
+        ["contract_offloading_allowance", "max_offloading", "offloading_allowance", "offload_cap"],
+        ["offload", "handling", "loading"],
+    )
+    detention_col = _pick_col(
+        df_rates.columns,
+        ["contract_detention_cap", "max_detention", "detention_cap", "demurrage_cap"],
+        ["detention", "demurrage", "waiting"],
+    )
+    route_col = _pick_col(
+        df_rates.columns,
+        ["route", "corridor", "lane", "origin_destination"],
+        ["route", "corridor", "lane"],
+    )
+    tonnage_col = _pick_col(
+        df_rates.columns,
+        ["vehicle_tonnage", "tonnage", "capacity_tons", "truck_tonnage"],
+        ["tonnage", "capacity"],
+    )
 
     if not base_col:
         num_cols = df_rates.select_dtypes(include=[np.number]).columns
@@ -879,6 +918,30 @@ st.markdown("""
     </div>
 """, unsafe_allow_html=True)
 
+st.sidebar.header("⚙️ Global Audit Parameters")
+usd_fx_rate = st.sidebar.number_input("CBK Benchmark FX Rate (USD to KES)", value=130.0, step=0.5)
+variance_threshold = st.sidebar.slider("Overcharge Ignore Threshold (KES)", 0, 5000, 100)
+vat_rate = st.sidebar.number_input("Statutory VAT Rate (%)", value=16.0, step=1.0) / 100.0
+check_historical_dups = st.sidebar.checkbox("Enable Persistent SQLite Duplicate Guard", value=True)
+
+st.sidebar.header("📁 Upload Audit Documents")
+pdf_files = st.sidebar.file_uploader("1. Upload PDF Invoices", type=["pdf"], accept_multiple_files=True)
+contract_file = st.sidebar.file_uploader("2. Upload Rate Card (CSV/Excel)", type=["csv", "xlsx"])
+optional_tele_file = st.sidebar.file_uploader("3. Optional GPS/POD Log for 3-Way Match", type=["csv", "xlsx"], key="tab0_tele")
+
+if optional_tele_file:
+    df_t0 = pd.read_csv(optional_tele_file) if optional_tele_file.name.endswith(".csv") else pd.read_excel(optional_tele_file)
+    st.session_state["telematics_df"] = df_t0
+
+if st.sidebar.button("🧹 Reset Ledger & Session"):
+    conn = sqlite3.connect(DB_FILE)
+    conn.execute("DELETE FROM audit_ledger")
+    conn.commit()
+    conn.close()
+    st.session_state["audit_data"] = pd.DataFrame()
+    st.session_state["telematics_df"] = pd.DataFrame()
+    st.rerun()
+
 tabs = st.tabs([
     "📋 Active Audit Engine",       # Index 0
     "⛽ Fleet & Fuel Telematics",   # Index 1
@@ -890,29 +953,6 @@ tabs = st.tabs([
 ])
 
 with tabs[0]:
-    st.sidebar.header("⚙️ Global Audit Parameters")
-    usd_fx_rate = st.sidebar.number_input("CBK Benchmark FX Rate (USD to KES)", value=130.0, step=0.5)
-    variance_threshold = st.sidebar.slider("Overcharge Ignore Threshold (KES)", 0, 5000, 100)
-    vat_rate = st.sidebar.number_input("Statutory VAT Rate (%)", value=16.0, step=1.0) / 100.0
-    check_historical_dups = st.sidebar.checkbox("Enable Persistent SQLite Duplicate Guard", value=True)
-
-    st.sidebar.header("📁 Upload Audit Documents")
-    pdf_files = st.sidebar.file_uploader("1. Upload PDF Invoices", type=["pdf"], accept_multiple_files=True)
-    contract_file = st.sidebar.file_uploader("2. Upload Rate Card (CSV/Excel)", type=["csv", "xlsx"])
-    optional_tele_file = st.sidebar.file_uploader("3. Optional GPS/POD Log for 3-Way Match", type=["csv", "xlsx"], key="tab0_tele")
-
-    if optional_tele_file:
-        df_t0 = pd.read_csv(optional_tele_file) if optional_tele_file.name.endswith(".csv") else pd.read_excel(optional_tele_file)
-        st.session_state["telematics_df"] = df_t0
-
-    if st.sidebar.button("🧹 Reset Ledger & Session"):
-        conn = sqlite3.connect(DB_FILE)
-        conn.execute("DELETE FROM audit_ledger")
-        conn.commit()
-        conn.close()
-        st.session_state["audit_data"] = pd.DataFrame()
-        st.session_state["telematics_df"] = pd.DataFrame()
-        st.rerun()
 
     if pdf_files and contract_file:
         invoice_records = []
@@ -1431,7 +1471,6 @@ with tabs[3]:
 # 📊 CARRIER SCORECARDS & MULTI-CARRIER LEADERBOARD TAB
 with tabs[4]:
     st.subheader("📊 Multi-Carrier Comparison & Overcharge Leaderboard")
-    df_active = st.session_state.get("audit_data", pd.DataFrame())
     if not df_active.empty and "Carrier" in df_active.columns:
         summary_df = (
             df_active.groupby("Carrier")
