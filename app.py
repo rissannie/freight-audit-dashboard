@@ -457,11 +457,11 @@ def parse_pdf_invoice_universal(file_obj, usd_rate):
                     else:
                         invoice_id = raw_inv
 
-                    carrier_match = re.search(
-                        r"^([A-Za-z0-9&.,' -]+?(?:Logistics|Transport|Express|Freight|Limited|Ltd|Group|Hauliers|Cargo|Swara|Kefar|Siginon|Rift|Movers|Carriers)[A-Za-z0-9&.,' -]*?)(?:\s*\||\s*KRA PIN|$)",
-                        block,
-                        re.IGNORECASE | re.MULTILINE,
-                    )
+                   carrier_match = re.search(
+    r"^([A-Za-z0-9&.,' -]+?(?:Logistics|Transport|Express|Freight|Limited|Ltd|Group|Hauliers|Cargo|Swara|Kefar|Siginon|Rift|Movers|Carriers)[A-Za-z0-9&.,' -]*?)(?:\s*\||\s*KRA PIN|\s*Invoice\b|$)",
+    block,
+    re.IGNORECASE | re.MULTILINE,
+)
                     carrier_val = carrier_match.group(1).strip() if carrier_match else "Unknown Carrier"
 
                     bol_match = re.search(
@@ -532,10 +532,10 @@ def parse_pdf_invoice_universal(file_obj, usd_rate):
                     fx_mult = billed_fx if is_usd_invoice else 1.0
 
                     num_pat = r"(?:KES|USD|\$)?\s*\|?\s*([\d,]+(?:\.[\d,]+)?)"
-                    base_match = re.search(rf"(?:FRT-001|Base\s*(?:Rate|Freight)?)[^\n\r]*\n?\s*\|?\s*{num_pat}", block, re.IGNORECASE)
-                    fuel_match = re.search(rf"(?:FSC-002|Fuel\s*(?:Surcharge|Allowance|FAF)?)[^\n\r]*\n?\s*\|?\s*{num_pat}", block, re.IGNORECASE)
-                    offload_match = re.search(rf"(?:OFL-003|Offloading|Loading|Handling)[^\n\r]*\n?\s*\|?\s*{num_pat}", block, re.IGNORECASE)
-                    detention_match = re.search(rf"(?:Detention|Demurrage|Waiting\s*Time)[^\n\r]*\n?\s*\|?\s*{num_pat}", block, re.IGNORECASE)
+                    base_match = re.search(rf"(?:FRT-001|Base\s*(?:Rate|Freight)?)[^\n\r]*?{num_pat}", block, re.IGNORECASE)
+                    fuel_match = re.search(rf"(?:FSC-002|Fuel\s*(?:Surcharge|Allowance|FAF)?)[^\n\r]*?{num_pat}", block, re.IGNORECASE)
+                    offload_match = re.search(rf"(?:OFL-003|Offloading|Loading|Handling)[^\n\r]*?{num_pat}", block, re.IGNORECASE)
+                    detention_match = re.search(rf"(?:Detention|Demurrage|Waiting\s*Time)[^\n\r]*?{num_pat}", block, re.IGNORECASE)
                     subtotal_match = re.search(rf"SUBTOTAL\s*[:=]?\s*\n?\s*\|?\s*{num_pat}", block, re.IGNORECASE)
                     vat_match = re.search(rf"VAT\s*(?:\(\d+(?:\.\d+)?%\))?\s*[:=]?\s*\n?\s*\|?\s*{num_pat}", block, re.IGNORECASE)
                     total_match = re.search(rf"(?:TOTAL\s*DUE|GRAND\s*TOTAL|AMOUNT\s*DUE)\s*[:=]?\s*\n?\s*\|?\s*{num_pat}", block, re.IGNORECASE)
