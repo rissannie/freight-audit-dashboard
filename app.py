@@ -442,7 +442,7 @@ def parse_pdf_invoice_universal(file_obj, usd_rate):
 
                 for block_idx, block in enumerate(blocks, start=1):
                     inv_match = re.search(
-                        r"\b(INV-\d{4}-\d+)\b|(?:Invoice\s*(?:#|No\.?)|Inv\s*#?|Doc\s*#?)\s*[:.]?\s*([A-Za-z0-9/-]+)",
+                        r"\b(INV-\d{4}-\d+)\b|(?:Invoice\s*(?:#|No\.?|Number)|Inv\s*(?:#|No\.?)|Doc\s*(?:#|No\.?))\s*[:.]?\s*([A-Za-z0-9/-]+)",
                         block,
                         re.IGNORECASE,
                     )
@@ -1145,7 +1145,7 @@ with tabs[0]:
 
     annualized_savings = total_recovered * 12
     st.markdown(f"""
-        <div style="background: linear-gradient(90deg, #0F172A 0%, #1E3A8A 100%); color: white; padding: 14px 22px; border-radius: 10px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #334155;">
+        <div style="background: linear-gradient(90deg, #0F172A 0%, #1E3A8A 100%); color: white; padding: 14px 22px; border-radius: 10px; margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; border: 1px solid #334155;">
             <div><strong>💼 Executive Audit Summary:</strong> Gross Billed: <strong>KES {total_billed_val:,.2f}</strong> &nbsp;|&nbsp; Approved Payable: <strong style="color: #93C5FD;">KES {total_approved_pay:,.2f}</strong></div>
             <div>Projected Annualized Savings: <strong style="color: #4ADE80;">KES {annualized_savings:,.2f}</strong></div>
         </div>
