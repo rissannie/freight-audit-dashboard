@@ -457,7 +457,7 @@ def parse_pdf_invoice_universal(file_obj, usd_rate):
                     else:
                         invoice_id = raw_inv
 
-                   carrier_match = re.search(
+                    carrier_match = re.search(
                         r"^([A-Za-z0-9&.,' -]+?(?:Logistics|Transport|Express|Freight|Limited|Ltd|Group|Hauliers|Cargo|Swara|Kefar|Siginon|Rift|Movers|Carriers)[A-Za-z0-9&.,' -]*?)(?:\s*\||\s*KRA PIN|\s*Invoice\b|$)",
                         block,
                         re.IGNORECASE | re.MULTILINE,
