@@ -259,7 +259,7 @@ def get_existing_ledger_keys():
 
 
 def save_audit_record(df_results, replace_existing=False):
-    """Persists audit records without wiping historical memory unless explicitly requested."""
+    """Persists audit records cleanly without treating re-audited current batch rows as duplicates."""
     conn = sqlite3.connect(DB_FILE)
     cur = conn.cursor()
     if replace_existing:
@@ -267,35 +267,56 @@ def save_audit_record(df_results, replace_existing=False):
 
     for _, row in df_results.iterrows():
         inv_no = str(row.get("Invoice_No", "N/A")).strip()
-        # Avoid re-inserting exact same invoice row on Streamlit UI reruns
-        cur.execute(
-            "SELECT id FROM audit_ledger WHERE invoice_no = ? AND bol_ref = ? AND billed_total = ?",
-            (inv_no, str(row.get("BoL_Ref", "N/A")), float(row.get("Billed_Total", 0.0))),
-        )
-        if cur.fetchone():
-            continue
+        bol_ref = str(row.get("BoL_Ref", "N/A")).strip()
+        billed_tot = float(row.get("Billed_Total", 0.0))
 
         cur.execute(
-            """
-            INSERT INTO audit_ledger (
-                invoice_no, carrier, bol_ref, etims_cu_serial,
-                billed_total, approved_payable, total_overcharge,
-                audit_status, etims_valid, dispute_status
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
-            """,
-            (
-                inv_no,
-                str(row.get("Carrier", "Unknown")),
-                str(row.get("BoL_Ref", "N/A")),
-                str(row.get("eTIMS_CU_Serial", "N/A")),
-                float(row.get("Billed_Total", 0.0)),
-                float(row.get("Approved_Payable", 0.0)),
-                float(row.get("Total_Overcharge", 0.0)),
-                str(row.get("Audit_Status", "UNVERIFIED")),
-                1 if row.get("eTIMS_Valid", True) else 0,
-            ),
+            "SELECT id FROM audit_ledger WHERE invoice_no = ? AND bol_ref = ?",
+            (inv_no, bol_ref),
         )
+        existing_row = cur.fetchone()
+        if existing_row:
+            cur.execute(
+                """
+                UPDATE audit_ledger
+                SET carrier = ?, etims_cu_serial = ?, billed_total = ?,
+                    approved_payable = ?, total_overcharge = ?,
+                    audit_status = ?, etims_valid = ?
+                WHERE id = ?
+                """,
+                (
+                    str(row.get("Carrier", "Unknown")),
+                    str(row.get("eTIMS_CU_Serial", "N/A")),
+                    billed_tot,
+                    float(row.get("Approved_Payable", 0.0)),
+                    float(row.get("Total_Overcharge", 0.0)),
+                    str(row.get("Audit_Status", "UNVERIFIED")),
+                    1 if row.get("eTIMS_Valid", True) else 0,
+                    existing_row[0],
+                ),
+            )
+        else:
+            cur.execute(
+                """
+                INSERT INTO audit_ledger (
+                    invoice_no, carrier, bol_ref, etims_cu_serial,
+                    billed_total, approved_payable, total_overcharge,
+                    audit_status, etims_valid, dispute_status
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')
+                """,
+                (
+                    inv_no,
+                    str(row.get("Carrier", "Unknown")),
+                    bol_ref,
+                    str(row.get("eTIMS_CU_Serial", "N/A")),
+                    billed_tot,
+                    float(row.get("Approved_Payable", 0.0)),
+                    float(row.get("Total_Overcharge", 0.0)),
+                    str(row.get("Audit_Status", "UNVERIFIED")),
+                    1 if row.get("eTIMS_Valid", True) else 0,
+                ),
+            )
     conn.commit()
     conn.close()
 
@@ -1076,7 +1097,17 @@ with tabs[0]:
         )
 
         # 4. Duplicate Invoice & Split-Billing Guard (Within-Batch + Historical SQLite)
-        existing_invs, existing_bols, existing_etims = get_existing_ledger_keys() if check_historical_dups else (set(), set(), set())
+        current_batch_invs = set(df_merged["Invoice_No"].dropna().astype(str).str.strip().str.upper().tolist()) - {"", "N/A", "NONE", "NAN"}
+        current_batch_bols = set(df_merged["BoL_Ref"].dropna().astype(str).str.strip().str.upper().tolist()) - {"", "N/A", "NONE", "NAN"}
+        current_batch_etims = set(df_merged["eTIMS_CU_Serial"].dropna().astype(str).str.strip().str.upper().tolist()) - {"", "N/A", "NONE", "NAN", "MISSING_ETIMS_CU"}
+
+        if check_historical_dups:
+            hist_invs, hist_bols, hist_etims = get_existing_ledger_keys()
+            existing_invs = hist_invs - current_batch_invs
+            existing_bols = hist_bols - current_batch_bols
+            existing_etims = hist_etims - current_batch_etims
+        else:
+            existing_invs, existing_bols, existing_etims = set(), set(), set()
         seen_batch_invs, seen_batch_bols = set(), set()
         dup_flags = []
         for _, r in df_merged.iterrows():
