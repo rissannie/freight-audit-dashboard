@@ -221,9 +221,9 @@ def init_db():
     cursor.execute("SELECT COUNT(*) FROM users")
     if cursor.fetchone()[0] == 0:
         default_users = [
-            ("admin", hash_password("admin123"), "admin@company.co.ke", "admin"),
-            ("finance", hash_password("finance123"), "finance@company.co.ke", "finance"),
-            ("auditor", hash_password("auditor123"), "auditor@company.co.ke", "auditor"),
+            ("admin", hash_password(os.environ.get("ADMIN_DEFAULT_PASSWORD", "FaCT#Admin2026!9x")), "admin@company.co.ke", "admin"),
+            ("finance", hash_password(os.environ.get("FINANCE_DEFAULT_PASSWORD", "FaCT#Fin2026!7k")), "finance@company.co.ke", "finance"),
+            ("auditor", hash_password(os.environ.get("AUDITOR_DEFAULT_PASSWORD", "FaCT#Aud2026!4m")), "auditor@company.co.ke", "auditor"),
         ]
         cursor.executemany(
             "INSERT INTO users (username, password_hash, email, role) VALUES (?, ?, ?, ?)",
@@ -380,7 +380,7 @@ if not st.session_state["authenticated"]:
     if auth_mode == "Login":
         with st.form("login_form"):
             username_input = st.text_input("Username")
-            password_input = st.text_input("Password", type="password")
+            password_input = st.text_input("Password", type="password", autocomplete="current-password")
             submit = st.form_submit_button("Login")
             if submit:
                 user_role = verify_user(username_input, password_input)
@@ -393,8 +393,8 @@ if not st.session_state["authenticated"]:
         with st.form("reset_password_form"):
             st.subheader("🔑 Reset Your Password")
             reset_username = st.text_input("Username")
-            new_password = st.text_input("New Password", type="password")
-            confirm_password = st.text_input("Confirm New Password", type="password")
+            new_password = st.text_input("New Password", type="password", autocomplete="new-password")
+            confirm_password = st.text_input("Confirm New Password", type="password", autocomplete="new-password")
             reset_submit = st.form_submit_button("Update Password")
 
             if reset_submit:
