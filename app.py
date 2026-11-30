@@ -85,10 +85,9 @@ st.markdown("""
 
     /* Dark Mode Native Metrics */
     [data-testid="stMetricValue"] {
-        font-size: 1.3rem !important;
+        font-size: clamp(0.95rem, 1.15vw, 1.18rem) !important;
         color: #F8FAFC !important;
-        white-space: normal !important;
-        word-break: break-word !important;
+        white-space: nowrap !important;
         overflow: visible !important;
     }
     [data-testid="stMetricLabel"] {
@@ -170,9 +169,9 @@ def colored_metric(label, value, text_color="#38BDF8", subtitle=""):
     display_color = dark_mode_color_map.get(text_color.upper(), text_color)
     sub_html = f'<div style="color: #94A3B8; font-size: 0.75rem; margin-top: 4px;">{subtitle}</div>' if subtitle else ""
     st.markdown(f"""
-        <div style="background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%); padding: 16px 18px; border-radius: 10px; border: 1px solid #334155; border-top: 4px solid {display_color}; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);">
-            <div style="color: #94A3B8; font-size: 0.80rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px;">{label}</div>
-            <div style="color: {display_color}; font-size: 1.45rem; font-weight: 800; line-height: 1.2;">{value}</div>
+        <div style="background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%); padding: 14px 14px; border-radius: 10px; border: 1px solid #334155; border-top: 4px solid {display_color}; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);">
+            <div style="color: #94A3B8; font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 6px; white-space: nowrap;">{label}</div>
+            <div style="color: {display_color}; font-size: clamp(0.95rem, 1.15vw, 1.18rem); font-weight: 800; line-height: 1.25; white-space: nowrap;">{value}</div>
             {sub_html}
         </div>
     """, unsafe_allow_html=True)
